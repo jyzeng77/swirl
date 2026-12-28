@@ -4,7 +4,7 @@
 #   swirl_tracker()          # every user
 #   swirl_tracker("Sam")     # one user
 # Put the source() line in your project's .Rprofile and the tracker also
-# prints by itself once a lesson has been completed.
+# prints when R starts in the project and each time you leave swirl.
 
 local({
   swirl_tracker_dirs <- function() {
@@ -56,21 +56,28 @@ local({
   if ("swirl_tools" %in% search()) detach("swirl_tools", character.only = TRUE)
   attach(list(swirl_tracker = swirl_tracker), name = "swirl_tools")
 
-  # Automatic update: after each command, look for newly completed lessons
-    completed <- function() {
-      f <- list.files(swirl_tracker_dirs()$data, pattern = "[.]done$",
-                      recursive = TRUE, full.names = TRUE)
-      paste(f, file.mtime(f))
-    }
-    seen <- tryCatch(completed(), error = function(e) character())
-    if ("swirl_tracker" %in% getTaskCallbackNames())
-      removeTaskCallback("swirl_tracker")
-    addTaskCallback(function(...) {
-      tryCatch({
-        now <- completed()
-        if (length(setdiff(now, seen))) swirl_tracker()
-        seen <<- now
-      }, error = function(e) NULL)
-      TRUE
-    }, name = "swirl_tracker")
+  # Show the tracker without stopping R if something goes wrong
+  show <- function() {
+    tryCatch(swirl_tracker(),
+             error = function(e) cat("Tracker:", conditionMessage(e), "\n"))
+  }
+
+  # swirl runs as a task callback named "mini". Once it appears, add a second
+  # callback that runs after it and notices when it has gone.
+  watch_exit <- function(...) {
+    if ("mini" %in% getTaskCallbackNames()) return(TRUE)
+    show()
+    FALSE
+  }
+  watch_start <- function(...) {
+    running <- getTaskCallbackNames()
+    if ("mini" %in% running && !"swirl_tracker_exit" %in% running)
+      addTaskCallback(watch_exit, name = "swirl_tracker_exit")
+    TRUE
+  }
+  for (name in c("swirl_tracker", "swirl_tracker_exit"))
+    if (name %in% getTaskCallbackNames()) removeTaskCallback(name)
+  addTaskCallback(watch_start, name = "swirl_tracker")
+
+  if (interactive()) show()   # when the console opens
 })
