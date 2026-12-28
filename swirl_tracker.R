@@ -72,11 +72,24 @@ local({
                    "--", folder)
     done <- grep("^(\\?\\?|A | M|M ).*[.]done\"?$", changed, value = TRUE)
     if (!length(done)) return(invisible())
-    lessons <- gsub("_", " ", sub("[.]rda[.]done\"?$", "", basename(done)))
+    # File names are Course_Lesson.rda.done, so use the installed course
+    # folders to tell where the course name ends
+    stems <- sub("[.]rda[.]done\"?$", "", basename(done))
+    courses <- list.dirs(swirl_tracker_dirs()$courses, full.names = FALSE,
+                         recursive = FALSE)
+    course <- vapply(stems, function(x) {
+      hit <- courses[startsWith(tolower(x), paste0(tolower(courses), "_"))]
+      if (length(hit)) hit[which.max(nchar(hit))] else ""
+    }, "")
+    lesson <- ifelse(nzchar(course), substring(stems, nchar(course) + 2), stems)
+    groups <- split(gsub("_", " ", lesson), gsub("_", " ", course))
+    lessons <- paste(ifelse(nzchar(names(groups)), paste0(names(groups), ": "), ""),
+                     vapply(groups, paste, "", collapse = ", "),
+                     sep = "", collapse = "; ")
     git("add", "-A", "--", folder)
-    git("commit", "-m", shQuote(paste("Complete swirl lesson:",
-        paste(lessons, collapse = ", "))), "--", folder)
-    cat("\nCommitted:", paste(lessons, collapse = ", "), "\n")
+    git("commit", "-m", shQuote(paste("Complete swirl lesson -", lessons)),
+        "--", folder)
+    cat("\nCommitted:", lessons, "\n")
     git("push")
     cat("Pushed to origin.\n")
   }
