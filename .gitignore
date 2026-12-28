@@ -2,3 +2,5 @@
 .Rhistory
 .RData
 .Ruserdata
+user_data/**/*.txt
+Courses/
