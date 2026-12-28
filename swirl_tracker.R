@@ -5,6 +5,7 @@
 #   swirl_tracker("Sam")     # one user
 # Put the source() line in your project's .Rprofile and the tracker also
 # prints when R starts in the project and each time you leave swirl.
+# At those times it also commits newly completed lessons and pushes to origin.
 
 local({
   swirl_tracker_dirs <- function() {
@@ -56,10 +57,37 @@ local({
   if ("swirl_tools" %in% search()) detach("swirl_tools", character.only = TRUE)
   attach(list(swirl_tracker = swirl_tracker), name = "swirl_tools")
 
+  # Commit newly completed lessons and push them to origin
+  sync <- function() {
+    data <- swirl_tracker_dirs()$data
+    git <- function(...) {
+      out <- suppressWarnings(system2("git",
+        c("-C", shQuote(dirname(data)), ...),
+        stdout = TRUE, stderr = TRUE, env = "GIT_TERMINAL_PROMPT=0"))
+      if (!is.null(attr(out, "status"))) stop(paste(out, collapse = "\n"))
+      out
+    }
+    folder <- shQuote(basename(data))
+    changed <- git("status", "--porcelain", "--untracked-files=all",
+                   "--", folder)
+    done <- grep("^(\\?\\?|A | M|M ).*[.]done\"?$", changed, value = TRUE)
+    if (!length(done)) return(invisible())
+    lessons <- gsub("_", " ", sub("[.]rda[.]done\"?$", "", basename(done)))
+    git("add", "-A", "--", folder)
+    git("commit", "-m", shQuote(paste("Complete swirl lesson:",
+        paste(lessons, collapse = ", "))), "--", folder)
+    cat("\nCommitted:", paste(lessons, collapse = ", "), "\n")
+    git("push")
+    cat("Pushed to origin.\n")
+  }
+
   # Show the tracker without stopping R if something goes wrong
   show <- function() {
     tryCatch(swirl_tracker(),
              error = function(e) cat("Tracker:", conditionMessage(e), "\n"))
+    if (interactive())
+      tryCatch(sync(),
+               error = function(e) cat("Git sync failed:", conditionMessage(e), "\n"))
   }
 
   # swirl runs as a task callback named "mini". Once it appears, add a second
